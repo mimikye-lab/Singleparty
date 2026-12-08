@@ -264,9 +264,17 @@ function adminView(){
   const all=sorted(),pairs=[];
   all.forEach(p=>adminMatches(p.uid).forEach(t=>{if(p.uid<t)pairs.push([p,people[t]])}));
   $('#view').innerHTML=`<div class="stats"><div class="stat"><div class="big">${all.length}</div>참석자</div><div class="stat"><div class="big">${pairs.length}</div>매치</div></div>
+  <p style="margin:0 0 18px"><button class="ghost" id="resetNo" ${all.length?'disabled style="opacity:.5"':''}>번호 1부터 다시 시작</button><br><span class="muted">${all.length?'참석자를 모두 삭제해야 누를 수 있어요.':'다음 등록자가 1번을 받아요.'}</span></p>
   <h2 style="font-size:24px">매치 현황</h2><div class="pairs">${pairs.length?pairs.map(([a,b])=>`<span>${esc(a.no)} ${esc(a.name)} ♥ ${esc(b.no)} ${esc(b.name)}</span>`).join(''):'<span class="muted" style="background:none;padding:0">아직 없음</span>'}</div>
   <h2 style="font-size:24px;margin-bottom:10px">참석자 명단</h2>
   ${all.length?`<table class="adm"><thead><tr><th>번호</th><th>이름 · 나이</th><th>SNS</th><th>정산 (카톡 · 전화)</th><th>고름</th><th></th></tr></thead><tbody>${all.map(p=>{const k=A.priv[p.uid]||{};return `<tr><td class="n">${esc(p.no)}</td><td><b>${esc(p.name)}</b> · ${esc(p.age)}세</td><td>${contacts(A.sns[p.uid]).map(([a,v])=>`${a} ${esc(v)}`).join('<br>')||'<span class="muted">없음</span>'}</td><td>${[k.kakao,k.phone].filter(Boolean).map(esc).join('<br>')||'<span class="muted">미입력</span>'}</td><td>${(A.picks[p.uid]?.targets||[]).filter(t=>people[t]).map(t=>esc(people[t].no)).join(', ')||'-'}</td><td><div class="acts"><button class="ghost" data-ed="${esc(p.uid)}">수정</button><button class="ghost" data-del="${esc(p.uid)}">삭제</button></div></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">아직 등록한 사람이 없어요. QR코드나 링크를 참석자들에게 보내 주세요.</div>'}`;
+}
+function resetNo(){
+  if(Object.keys(people).length){toast('참석자를 모두 삭제한 뒤에 누를 수 있어요.');return}
+  const o=$('#ovl');
+  o.innerHTML=`<div class="ov"><div class="f" style="display:grid;gap:14px"><h2>번호를 1부터 다시 시작할까요?</h2><p style="margin:0">다음에 등록하는 사람이 1번을 받아요.</p><div class="acts"><button class="btn" id="ry">다시 시작</button><button class="ghost" id="rn">취소</button></div></div></div>`;
+  $('#rn').onclick=()=>o.innerHTML='';
+  $('#ry').onclick=async()=>{try{await setDoc(doc(db,'meta','counter'),{n:0});o.innerHTML='';toast('이제 다음 등록자가 1번이에요')}catch(e){toast('바꾸지 못했어요')}};
 }
 function adminEdit(id){
   const p=people[id];if(!p)return;const o=$('#ovl');
@@ -312,6 +320,7 @@ function hostLogin(){
 
 document.addEventListener('click',e=>{
   if(e.target.closest('#hostBtn')){hostLogin();return}
+  if(e.target.closest('#resetNo')){resetNo();return}
   const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;view='';render(true);return}
   const p=e.target.closest('[data-pick]');if(p){togglePick(p.dataset.pick);return}
   const ed=e.target.closest('[data-ed]');if(ed){adminEdit(ed.dataset.ed);return}

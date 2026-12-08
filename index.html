@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>싱글 파티 매칭</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 들뜬 파티, 하지만 깔끔한 도구
+   IDEA: 입구에서 받는 번호 입장권 — 번호가 곧 그 사람
+   PICTURE: 노란 절취선 티켓에 큰 번호, 하트 5칸
+   COLOUR/TYPE: 라즈베리 + 티켓 노랑, Bagel Fat One 숫자 + Gothic A1
+   LAYOUT: 티켓 → 탭 → 한 칸짜리 목록/폼, 폰 우선 */
+:root{color-scheme:light dark;--bg:light-dark(#fff1f3,#1a0910);--ink:light-dark(#2b0a16,#ffe9ee);--card:light-dark(#fff,#2a1019);--pri:light-dark(#e8194f,#ff4d78);--deep:light-dark(#7a0a2c,#ffb3c4);--mute:light-dark(#8a5464,#c79aa7);--line:light-dark(#f3c6d1,#4a1f2c);--tk:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}.wrap{max-width:860px;margin:0 auto}
+h1,h2,.big{font-family:"Bagel Fat One","Gothic A1",sans-serif;font-weight:400;line-height:1.05;text-wrap:balance;margin:0}
+button,input{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:12px;border:0;padding:0 18px;cursor:pointer;font-weight:800}
+button:focus-visible,input:focus-visible{outline:3px solid var(--tk);outline-offset:2px}
+.btn{background:var(--pri);color:#fff}.ghost{background:transparent;color:var(--deep);border:2px solid var(--line)}
+.muted{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--pri);color:#fff}
+.top h1{font-size:clamp(32px,7vw,52px)}
+.top p{margin:6px 0 0;opacity:.9}
+.ticket{margin-top:22px;display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--tk);color:#2b0a16;border-radius:18px;box-shadow:0 10px 0 rgba(0,0,0,.18);position:relative;overflow:hidden;
+  -webkit-mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;
+  mask:radial-gradient(circle 12px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
+.stub{padding:18px 22px 18px 28px;border-right:3px dashed rgba(43,10,22,.35);text-align:center;display:grid;place-content:center}
+.stub small{font-weight:800;font-size:13px;letter-spacing:.02em}
+.stub .big{font-size:clamp(56px,14vw,96px)}
+.tinfo{padding:18px 26px 18px 20px;display:grid;align-content:center;gap:6px}
+.tinfo .nm{font-size:clamp(22px,5vw,30px);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.hearts{display:flex;gap:6px;flex-wrap:wrap}.hearts span{width:26px;height:26px;display:grid;place-items:center}
+.hearts svg{width:24px;height:24px}
+</style>
+<header class="top band"><div class="wrap">
+  <h1>싱글 파티</h1>
+  <p id="sub">번호표를 받고, 마음에 드는 사람을 5명까지 골라 보세요.</p>
+  <div class="ticket" id="ticket" hidden></div>
+</div></header>
+
+<style>
+.notice{background:var(--tk);color:#2b0a16}
+.nb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.nb h2{font-size:22px;padding-top:2px}
+#ntext{white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;margin:0}
+.nb textarea{width:100%;min-height:120px;border-radius:12px;border:2px solid #2b0a16;padding:10px 12px;font:inherit;font-size:16px;background:#fff;color:#2b0a16}
+.notice .ghost{color:#2b0a16;border-color:#2b0a16}.notice .btn{background:#2b0a16}
+@media(max-width:600px){.nb{grid-template-columns:1fr;gap:6px}}
+</style>
+<section class="notice band" id="notice" hidden style="padding-block:18px"><div class="wrap nb">
+  <h2>공지</h2>
+  <div><p id="ntext"></p><div id="nedit" class="acts" style="margin-top:10px"></div></div>
+</div></section>
+
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.tabs button{background:var(--card);color:var(--deep);border:2px solid var(--line);position:relative}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.badge{position:absolute;top:-6px;right:-6px;background:var(--pri);color:#fff;border-radius:99px;font-size:12px;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pc{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:4px;text-align:left;color:var(--ink);min-height:120px;font-weight:400;transition:transform .15s}
+.pc .big{font-size:36px;color:var(--pri)}.pc b{font-size:17px;overflow-wrap:anywhere}
+.pc.on{border-color:var(--pri);background:light-dark(#ffe3ea,#3d0f1f)}.pc.on .hv{fill:var(--pri)}
+.pc:active{transform:scale(.97)}
+.pc .row{display:flex;justify-content:space-between;align-items:end}
+.pc svg{width:28px;height:28px}.hv{fill:none;stroke:var(--pri);stroke-width:2.2}
+.search{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;margin-bottom:14px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mute)}
+.mc{background:var(--card);border-radius:16px;padding:16px 18px;border-left:8px solid var(--pri);margin-bottom:12px}
+.mc h3{margin:0 0 6px;font-size:20px}.mc dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:15px}.mc dt{color:var(--mute)}.mc dd{margin:0;overflow-wrap:anywhere;font-weight:600}
+</style>
+<main class="band"><div class="wrap">
+  <nav class="tabs" id="tabs" role="tablist" hidden></nav>
+  <section id="view"><div class="empty" id="msg">불러오는 중…</div></section>
+</div></main>
+
+<style>
+form.f{display:grid;gap:14px;background:var(--card);border-radius:18px;padding:clamp(18px,3vw,28px);border:2px solid var(--line)}
+.f h2{font-size:28px}
+.f label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.f input{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;width:100%}
+.f .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.f fieldset{border:2px dashed var(--line);border-radius:14px;padding:12px 14px 14px;display:grid;gap:12px;margin:0}
+.f legend{font-weight:800;padding:0 6px}
+.f .lock{background:light-dark(#fff8dc,#2f2508);border-color:light-dark(#f0d36b,#6b5414)}
+.err{color:var(--pri);font-weight:800;min-height:1em;margin:0}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+</style>
+
+<style>
+.adm{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:15px}
+.adm th,.adm td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.adm th{font-size:13px;color:var(--mute)}
+.adm td.n{font-family:"Bagel Fat One";font-size:22px;color:var(--pri);white-space:nowrap}
+.adm td .acts button{min-height:40px;padding:0 12px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.stat{background:var(--card);border-radius:14px;padding:12px 18px;border:2px solid var(--line)}.stat .big{font-size:32px;color:var(--pri)}
+.pairs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 22px}.pairs span{background:var(--tk);color:#2b0a16;border-radius:99px;padding:6px 14px;font-weight:800}
+.ov{position:fixed;inset:0;background:rgba(20,4,10,.6);display:grid;place-items:center;padding:16px;z-index:9;overflow:auto}
+.ov>div{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:18px}
+.boom{background:var(--pri);color:#fff;text-align:center;padding:34px 24px;border-radius:20px;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+.boom .big{font-size:clamp(48px,12vw,72px)}.boom p{font-size:18px}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:700;z-index:10;max-width:90vw}
+@media(max-width:600px){.adm thead{display:none}.adm tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.adm td{border:0;padding:3px 12px}}
+</style>
+<footer class="band" style="padding-top:0;text-align:center"><button class="ghost" id="hostBtn" type="button">주최자 로그인</button></footer>
+<div id="ovl"></div>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInAnonymously,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,collection,onSnapshot,getDoc,setDoc,updateDoc,deleteDoc,runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const CONFIG={"apiKey": "AIzaSyCGqLd09XoefRn1-s4gs-ztm7iaT_96Eps", "authDomain": "mimikye-matching.firebaseapp.com", "projectId": "mimikye-matching", "storageBucket": "mimikye-matching.firebasestorage.app", "messagingSenderId": "631061823874", "appId": "1:631061823874:web:4e53c2e3876e7e81eb0f9b"};
+const ADMIN="oroostar@gmail.com";
+const MAX=5;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HEART='<svg viewBox="0 0 24 24"><path class="hv" d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z"/></svg>';
+
+let auth,db,uid=null,isAdmin=false,unsubs=[],poll=null;
+let people={},gotPeople=false,myPicks=[],mySns={},myPriv={},matches={},notice='';
+let A={picks:{},sns:{},priv:{}};
+let tab='pick',view='',q='';
+
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function msg(t){$('#tabs').hidden=true;$('#view').innerHTML='<div class="empty"></div>';$('#view .empty').textContent=t;view='msg'}
+const me=()=>uid&&people[uid];
+const sorted=()=>Object.values(people).sort((a,b)=>(a.no||0)-(b.no||0));
+const myTargets=()=>myPicks.filter(t=>people[t]);
+const myMatches=()=>Object.keys(matches).filter(t=>people[t]);
+const adminMatches=u=>(A.picks[u]?.targets||[]).filter(t=>people[t]&&(A.picks[t]?.targets||[]).includes(u));
+
+function seen(){try{return JSON.parse(localStorage.getItem('seen-'+uid)||'[]')}catch(e){return[]}}
+function saveSeen(a){try{localStorage.setItem('seen-'+uid,JSON.stringify(a))}catch(e){}}
+function chime(){try{const a=new AudioContext();[660,880,1320].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);const t=a.currentTime+i*.14;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.35);o.start(t);o.stop(t+.4)})}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
+
+/* ---------- 매치 확인: 서로 고른 경우에만 상대 SNS를 읽을 수 있음(보안 규칙) ---------- */
+async function checkMatches(){
+  if(isAdmin||!me())return;
+  let changed=false;
+  for(const t of myTargets()){
+    if(matches[t])continue;
+    try{const s=await getDoc(doc(db,'sns',t));matches[t]=s.exists()?s.data():{};changed=true}catch(e){}
+  }
+  if(!changed)return;
+  if(view==='pick'||view==='match')render(true);else{ticket();tabs()}
+  const m=myMatches(),s=seen(),fresh=m.filter(x=>!s.includes(x));
+  saveSeen(s.filter(x=>m.includes(x)).concat(fresh));
+  if(fresh.length){const p=people[fresh[0]];chime();
+    const o=$('#ovl');o.innerHTML=`<div class="ov"><div class="boom"><div class="big">매치!</div><p><b>${esc(p.no)}번 ${esc(p.name)}</b>님도 당신을 골랐어요${fresh.length>1?` 외 ${fresh.length-1}명`:''}</p><button class="ghost" style="background:#fff;color:#7a0a2c" id="seeM">연락처 보기</button></div></div>`;
+    $('#seeM').onclick=()=>{o.innerHTML='';tab='match';render(true)}}
+}
+
+function ticket(){
+  const t=$('#ticket'),m=me();t.hidden=false;
+  if(isAdmin){t.innerHTML=`<div class="stub"><small>HOST</small><div class="big">★</div></div><div class="tinfo"><div class="nm">주최자 모드</div><div>참석자 ${Object.keys(people).length}명</div></div>`;return}
+  if(!m){t.hidden=true;return}
+  const n=myTargets().length;
+  t.innerHTML=`<div class="stub"><small>NO.</small><div class="big">${esc(m.no)}</div></div><div class="tinfo"><div class="nm">${esc(m.name)}</div><div class="hearts">${Array.from({length:MAX},(_,i)=>`<span>${HEART.replace('class="hv"',i<n?'class="hv" style="fill:#e8194f;stroke:#e8194f"':'class="hv" style="stroke:#2b0a16"')}</span>`).join('')}</div><div style="font-size:14px;font-weight:600">${n}/${MAX}명 선택 · 매치 ${myMatches().length}</div></div>`;
+}
+function tabs(){
+  const list=isAdmin?[['admin','관리']]:[['pick','고르기'],['match','매치'],['me','내 정보']];
+  if(!list.find(x=>x[0]===tab))tab=list[0][0];
+  const mc=isAdmin?0:myMatches().length;
+  $('#tabs').hidden=list.length<2;
+  $('#tabs').innerHTML=list.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${l}${k==='match'&&mc?`<span class="badge">${mc}</span>`:''}</button>`).join('');
+}
+function render(force){
+  if(!gotPeople)return;
+  if(!isAdmin&&!me()){$('#ticket').hidden=true;if(view!=='reg')regForm();return}
+  if(view==='reg'&&!force)return;
+  ticket();tabs();
+  if(tab==='me'&&view==='me'&&!force)return;
+  view=tab;
+  if(tab==='pick')pickView();else if(tab==='match')matchView();else if(tab==='me')meView();else adminView();
+}
+
+function pickView(){
+  const others=sorted().filter(p=>p.uid!==uid),mine=myTargets(),full=mine.length>=MAX;
+  const ql=q.trim().toLowerCase(),list=others.filter(p=>!ql||String(p.no)===ql||String(p.name).toLowerCase().includes(ql));
+  $('#view').innerHTML=`<input class="search" id="q" placeholder="번호나 이름으로 찾기" value="${esc(q)}" inputmode="search">
+  <p class="muted" style="margin:-4px 0 14px">하트를 눌러 최대 ${MAX}명까지 고르세요. 언제든 고를 수 있지만 한 번 고르면 취소할 수 없으니 신중하게 골라 주세요. 서로 고르면 매치 알림이 떠요.${full?' <b>5명을 모두 골랐어요.</b>':''}</p>
+  ${list.length?`<div class="grid">${list.map(p=>`<button class="pc${mine.includes(p.uid)?' on':''}" data-pick="${esc(p.uid)}" aria-pressed="${mine.includes(p.uid)}"><div class="row"><span class="big">${esc(p.no)}</span>${HEART}</div><b>${esc(p.name)}</b><span class="muted">${esc(p.age)}세</span></button>`).join('')}</div>`:`<div class="empty">${others.length?'찾는 사람이 없어요.':'아직 다른 참석자가 없어요. 곧 들어올 거예요!'}</div>`}`;
+  const i=$('#q');i.oninput=()=>{q=i.value;const pos=i.selectionStart;pickView();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
+}
+function contacts(s){s=s||{};return [['인스타',s.insta],['라인',s.line],['위챗',s.wechat]].filter(x=>x[1])}
+function matchView(){
+  const m=myMatches();
+  $('#view').innerHTML=m.length?m.map(u=>{const p=people[u],c=contacts(matches[u]);return `<div class="mc"><h3>${esc(p.no)}번 · ${esc(p.name)} <span class="muted">${esc(p.age)}세</span></h3>${c.length?`<dl>${c.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:'<p class="muted" style="margin:0">등록한 SNS가 없어요. 직접 찾아가 보세요!</p>'}</div>`}).join(''):'<div class="empty">아직 매치가 없어요. 고른 사람이 나를 고르면 여기에 SNS가 나타나요.</div>';
+}
+
+function fields(p,s,k,opts={}){
+  p=p||{};s=s||{};k=k||{};
+  return `${opts.no?`<label>번호<input name="no" type="number" min="1" value="${esc(p.no)}" required></label>`:''}
+  <div class="two"><label>이름 *<input name="name" maxlength="30" value="${esc(p.name)}" required autocomplete="off"></label>
+  <label>나이 *<input name="age" type="number" min="18" max="99" inputmode="numeric" value="${esc(p.age)}" required></label></div>
+  <fieldset><legend>SNS (선택 · 서로 매치된 상대에게만 보여요)</legend><div class="two">
+  <label>인스타그램<input name="insta" maxlength="60" value="${esc(s.insta)}" placeholder="@아이디" autocomplete="off"></label>
+  <label>라인<input name="line" maxlength="60" value="${esc(s.line)}" autocomplete="off"></label>
+  <label>위챗<input name="wechat" maxlength="60" value="${esc(s.wechat)}" autocomplete="off"></label></div></fieldset>
+  <fieldset class="lock"><legend>정산용</legend><div class="two"><label>카카오톡 ID<input name="kakao" maxlength="60" value="${esc(k.kakao)}" autocomplete="off"></label>
+  <label>전화번호<input name="phone" type="tel" maxlength="20" value="${esc(k.phone)}" placeholder="010-0000-0000"></label></div>
+  <span class="muted">카카오톡 ID와 전화번호는 주최자와 본인만 볼 수 있어요.</span></fieldset>
+  <p class="err" id="err"></p>`;
+}
+function readForm(f){const g=n=>(f.elements[n]?.value||'').trim();
+  return {name:g('name'),age:parseInt(g('age'),10),insta:g('insta'),line:g('line'),wechat:g('wechat'),phone:g('phone'),kakao:g('kakao'),no:parseInt(g('no'),10)}}
+function check(d,f){const e=f.querySelector('#err');if(!d.name){e.textContent='이름을 입력해 주세요.';return false}
+  if(!(d.age>=18&&d.age<=99)){e.textContent='나이를 18~99 사이 숫자로 입력해 주세요.';return false}return true}
+const snsOf=d=>({insta:d.insta,line:d.line,wechat:d.wechat});
+const privOf=d=>({kakao:d.kakao,phone:d.phone});
+
+function regForm(){
+  view='reg';$('#tabs').hidden=true;
+  $('#view').innerHTML=`<form class="f" id="rf"><h2>참석 등록</h2><p class="muted" style="margin:0">등록하면 1번부터 차례로 번호가 붙어요. 그 번호가 파티 끝날 때까지 내 번호예요. 다음에도 같은 휴대폰, 같은 앱(카톡이면 카톡)으로 열어야 내 번호로 들어와요.</p>${fields()}
+  <div class="acts"><button class="btn" type="submit">등록하고 번호 받기</button></div></form>`;
+  $('#rf').onsubmit=async e=>{e.preventDefault();const f=e.target,d=readForm(f);if(!check(d,f))return;
+    const b=f.querySelector('.btn');b.disabled=true;b.textContent='번호 받는 중…';
+    try{
+      await setDoc(doc(db,'sns',uid),snsOf(d));
+      await setDoc(doc(db,'private',uid),privOf(d));
+      await runTransaction(db,async tx=>{const cr=doc(db,'meta','counter'),c=await tx.get(cr),n=(c.exists()?c.data().n:0)+1;
+        tx.set(cr,{n});tx.set(doc(db,'people',uid),{uid,no:n,name:d.name,age:d.age,at:Date.now()})});
+      view='';tab='pick';
+    }catch(err){console.error(err);f.querySelector('#err').textContent='저장하지 못했어요. 잠시 후 다시 눌러 주세요.';b.disabled=false;b.textContent='등록하고 번호 받기'}};
+}
+
+function meView(){
+  const m=me();
+  $('#view').innerHTML=`<form class="f" id="mf"><h2>내 정보</h2><p class="muted" style="margin:0">번호(${esc(m.no)}번)는 바꿀 수 없어요. 등록 취소는 주최자에게 말해 주세요.</p>${fields(m,mySns,myPriv)}<div class="acts"><button class="btn" type="submit">저장</button></div></form>`;
+  $('#mf').onsubmit=async e=>{e.preventDefault();const f=e.target,d=readForm(f);if(!check(d,f))return;
+    try{await updateDoc(doc(db,'people',uid),{name:d.name,age:d.age});await setDoc(doc(db,'sns',uid),snsOf(d));await setDoc(doc(db,'private',uid),privOf(d));toast('저장했어요')}
+    catch(err){f.querySelector('#err').textContent='저장하지 못했어요. 다시 시도해 주세요.'}};
+}
+
+function togglePick(t){
+  const cur=myTargets(),p=people[t];
+  if(cur.includes(t)){toast('이미 고른 사람은 취소할 수 없어요.');return}
+  if(cur.length>=MAX){toast(`${MAX}명을 모두 골랐어요.`);return}
+  const o=$('#ovl');
+  o.innerHTML=`<div class="ov"><div class="f" style="display:grid;gap:14px"><h2>${esc(p.no)}번 ${esc(p.name)}님을 고를까요?</h2><p style="margin:0">한 번 고르면 취소하거나 바꿀 수 없어요. (${cur.length+1}/${MAX}번째 선택)</p><div class="acts"><button class="btn" id="py">고르기</button><button class="ghost" id="pn">다시 생각할게요</button></div></div></div>`;
+  $('#pn').onclick=()=>o.innerHTML='';
+  $('#py').onclick=async()=>{o.innerHTML='';if(myPicks.includes(t)||myTargets().length>=MAX)return;
+    const list=myPicks.concat(t);
+    try{await setDoc(doc(db,'picks',uid),{targets:list});myPicks=list;render(true);checkMatches()}catch(e){toast('저장하지 못했어요. 다시 눌러 주세요.')}};
+}
+
+/* ---------- 주최자 ---------- */
+function adminView(){
+  const all=sorted(),pairs=[];
+  all.forEach(p=>adminMatches(p.uid).forEach(t=>{if(p.uid<t)pairs.push([p,people[t]])}));
+  $('#view').innerHTML=`<div class="stats"><div class="stat"><div class="big">${all.length}</div>참석자</div><div class="stat"><div class="big">${pairs.length}</div>매치</div></div>
+  <h2 style="font-size:24px">매치 현황</h2><div class="pairs">${pairs.length?pairs.map(([a,b])=>`<span>${esc(a.no)} ${esc(a.name)} ♥ ${esc(b.no)} ${esc(b.name)}</span>`).join(''):'<span class="muted" style="background:none;padding:0">아직 없음</span>'}</div>
+  <h2 style="font-size:24px;margin-bottom:10px">참석자 명단</h2>
+  ${all.length?`<table class="adm"><thead><tr><th>번호</th><th>이름 · 나이</th><th>SNS</th><th>정산 (카톡 · 전화)</th><th>고름</th><th></th></tr></thead><tbody>${all.map(p=>{const k=A.priv[p.uid]||{};return `<tr><td class="n">${esc(p.no)}</td><td><b>${esc(p.name)}</b> · ${esc(p.age)}세</td><td>${contacts(A.sns[p.uid]).map(([a,v])=>`${a} ${esc(v)}`).join('<br>')||'<span class="muted">없음</span>'}</td><td>${[k.kakao,k.phone].filter(Boolean).map(esc).join('<br>')||'<span class="muted">미입력</span>'}</td><td>${(A.picks[p.uid]?.targets||[]).filter(t=>people[t]).map(t=>esc(people[t].no)).join(', ')||'-'}</td><td><div class="acts"><button class="ghost" data-ed="${esc(p.uid)}">수정</button><button class="ghost" data-del="${esc(p.uid)}">삭제</button></div></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">아직 등록한 사람이 없어요. QR코드나 링크를 참석자들에게 보내 주세요.</div>'}`;
+}
+function adminEdit(id){
+  const p=people[id];if(!p)return;const o=$('#ovl');
+  o.innerHTML=`<div class="ov"><div><form class="f" id="af"><h2>${esc(p.no)}번 수정</h2>${fields(p,A.sns[id],A.priv[id],{no:true})}<div class="acts"><button class="btn" type="submit">저장</button><button class="ghost" type="button" id="ac">닫기</button></div></form></div></div>`;
+  $('#ac').onclick=()=>o.innerHTML='';
+  $('#af').onsubmit=async e=>{e.preventDefault();const f=e.target,d=readForm(f);if(!check(d,f))return;
+    if(!(d.no>=1)){f.querySelector('#err').textContent='번호를 확인해 주세요.';return}
+    if(Object.values(people).some(x=>x.uid!==id&&x.no===d.no)){f.querySelector('#err').textContent=d.no+'번은 이미 다른 사람이 쓰고 있어요.';return}
+    try{await updateDoc(doc(db,'people',id),{no:d.no,name:d.name,age:d.age});await setDoc(doc(db,'sns',id),snsOf(d));await setDoc(doc(db,'private',id),privOf(d));o.innerHTML='';toast('수정했어요')}
+    catch(err){f.querySelector('#err').textContent='저장하지 못했어요.'}};
+}
+function adminDel(id){
+  const p=people[id];if(!p)return;const o=$('#ovl');
+  o.innerHTML=`<div class="ov"><div class="f" style="display:grid;gap:14px"><h2>${esc(p.no)}번 ${esc(p.name)} 삭제할까요?</h2><p style="margin:0">이 사람의 정보, 고른 목록, SNS, 카카오톡 ID와 전화번호가 모두 지워지고 되돌릴 수 없어요.</p><div class="acts"><button class="btn" id="dy">삭제</button><button class="ghost" id="dn">취소</button></div></div></div>`;
+  $('#dn').onclick=()=>o.innerHTML='';
+  $('#dy').onclick=async()=>{try{await deleteDoc(doc(db,'people',id));for(const [k,v] of Object.entries(A.picks))if((v.targets||[]).includes(id))await updateDoc(doc(db,'picks',k),{targets:v.targets.filter(x=>x!==id)}).catch(()=>{});for(const c of ['picks','sns','private'])await deleteDoc(doc(db,c,id)).catch(()=>{});o.innerHTML='';toast('삭제했어요')}catch(err){toast('삭제하지 못했어요')}};
+}
+
+/* ---------- 공지 ---------- */
+function noticeView(){
+  const sec=$('#notice'),ed=$('#nedit');
+  if(sec.dataset.editing)return;
+  sec.hidden=!notice&&!isAdmin;
+  $('#ntext').textContent=notice||'아직 공지가 없어요.';
+  ed.innerHTML=isAdmin?'<button class="ghost" id="nbtn">공지 수정</button>':'';
+  if(isAdmin)$('#nbtn').onclick=()=>{sec.dataset.editing='1';$('#ntext').textContent='';
+    ed.innerHTML='<textarea id="nta" maxlength="2000"></textarea><button class="btn" id="nsv">저장</button><button class="ghost" id="ncx">취소</button>';
+    $('#nta').value=notice;$('#nta').focus();
+    $('#ncx').onclick=()=>{delete sec.dataset.editing;noticeView()};
+    $('#nsv').onclick=async()=>{const v=$('#nta').value.trim();try{await setDoc(doc(db,'notice','main'),{text:v});notice=v;delete sec.dataset.editing;noticeView();toast('공지를 저장했어요')}catch(e){toast('저장하지 못했어요')}}};
+}
+
+/* ---------- 로그인 ---------- */
+function hostLogin(){
+  const o=$('#ovl');
+  if(isAdmin){signOut(auth);return}
+  o.innerHTML=`<div class="ov"><div><form class="f" id="lf"><h2>주최자 로그인</h2><p class="muted" style="margin:0">이 휴대폰에서 참석자로 등록했다면, 로그인 후엔 그 참석자 화면으로 돌아올 수 없어요. 관리는 다른 기기나 다른 브라우저에서 하세요.</p>
+  <label>이메일<input name="em" type="email" value="${esc(ADMIN)}" autocomplete="username"></label><label>비밀번호<input name="pw" type="password" autocomplete="current-password"></label><p class="err" id="err"></p>
+  <div class="acts"><button class="btn" type="submit">로그인</button><button class="ghost" type="button" id="lc">닫기</button></div></form></div></div>`;
+  $('#lc').onclick=()=>o.innerHTML='';
+  $('#lf').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await signInWithEmailAndPassword(auth,f.em.value.trim(),f.pw.value);o.innerHTML=''}catch(err){f.querySelector('#err').textContent='이메일 또는 비밀번호가 맞지 않아요.'}};
+}
+
+document.addEventListener('click',e=>{
+  if(e.target.closest('#hostBtn')){hostLogin();return}
+  const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;view='';render(true);return}
+  const p=e.target.closest('[data-pick]');if(p){togglePick(p.dataset.pick);return}
+  const ed=e.target.closest('[data-ed]');if(ed){adminEdit(ed.dataset.ed);return}
+  const dl=e.target.closest('[data-del]');if(dl){adminDel(dl.dataset.del);return}
+});
+
+function stop(){unsubs.forEach(u=>u());unsubs=[];clearInterval(poll);poll=null}
+function start(){
+  stop();people={};gotPeople=false;myPicks=[];mySns={};myPriv={};matches={};A={picks:{},sns:{},priv:{}};view='';tab=isAdmin?'admin':'pick';
+  $('#hostBtn').textContent=isAdmin?'주최자 로그아웃':'주최자 로그인';
+  const fail=()=>msg('데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요.');
+  unsubs.push(onSnapshot(doc(db,'notice','main'),s=>{notice=s.exists()?(s.data().text||''):'';noticeView()},()=>{}));
+  unsubs.push(onSnapshot(collection(db,'people'),s=>{people={};s.forEach(d=>{people[d.id]={...d.data(),uid:d.id}});gotPeople=true;
+    render(view!=='me'&&view!=='reg'||(view==='reg'&&!!me()));checkMatches()},fail));
+  if(isAdmin){
+    for(const c of ['picks','sns','private'])unsubs.push(onSnapshot(collection(db,c),s=>{const m={};s.forEach(d=>m[d.id]=d.data());A[c==='private'?'priv':c]=m;if(view==='admin')render(true)},()=>{}));
+  }else{
+    unsubs.push(onSnapshot(doc(db,'picks',uid),s=>{myPicks=s.exists()?(s.data().targets||[]):[];if(view==='pick')render(true);else if(me()){ticket()}checkMatches()},()=>{}));
+    unsubs.push(onSnapshot(doc(db,'sns',uid),s=>{mySns=s.exists()?s.data():{}},()=>{}));
+    unsubs.push(onSnapshot(doc(db,'private',uid),s=>{myPriv=s.exists()?s.data():{}},()=>{}));
+    poll=setInterval(checkMatches,8000);
+  }
+}
+
+try{
+  if(!CONFIG.apiKey)throw new Error('config');
+  const app=initializeApp(CONFIG);auth=getAuth(app);db=getFirestore(app);
+  const timer=setTimeout(()=>{if(!gotPeople)msg('연결이 늦어지고 있어요. 잠시만 기다려 주세요…')},10000);
+  onAuthStateChanged(auth,u=>{
+    if(!u){signInAnonymously(auth).catch(()=>msg('접속하지 못했어요. 새로고침해 주세요.'));return}
+    clearTimeout(timer);uid=u.uid;isAdmin=!!u.email&&u.email.toLowerCase()===ADMIN.toLowerCase();start();
+  });
+}catch(e){msg('설정이 아직 끝나지 않았어요. 주최자에게 알려 주세요.')}
+</script>
+</body>
+</html>
